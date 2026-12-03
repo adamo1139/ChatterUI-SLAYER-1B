@@ -1,0 +1,111 @@
+diff --git a/node_modules/cui-llama.rn/vendor/llama.cpp/src/llama-arch.cpp b/node_modules/cui-llama.rn/vendor/llama.cpp/src/llama-arch.cpp
+--- a/node_modules/cui-llama.rn/vendor/llama.cpp/src/llama-arch.cpp
++++ b/node_modules/cui-llama.rn/vendor/llama.cpp/src/llama-arch.cpp
+@@ -35,6 +35,7 @@
+     { LLM_ARCH_QWEN2MOE,         "qwen2moe"         },
+     { LLM_ARCH_QWEN2VL,          "qwen2vl"          },
+     { LLM_ARCH_SENSENOVA_U1,     "sensenova_u1"     },
++    { LLM_ARCH_SLAYER,           "slayer"           },
+     { LLM_ARCH_QWEN3,            "qwen3"            },
+     { LLM_ARCH_FLINT,            "flint"            },
+     { LLM_ARCH_QWEN3MOE,         "qwen3moe"         },
+@@ -578,6 +579,7 @@
+     { LLM_TENSOR_FFN_DOWN_EXPS,                          "blk.%d.ffn_down_exps" },
+     { LLM_TENSOR_FFN_UP_EXPS,                            "blk.%d.ffn_up_exps" },
+     { LLM_TENSOR_ATTN_POST_NORM,                         "blk.%d.post_attention_norm" },
++    { LLM_TENSOR_ATTN_VALUE_RESIDUAL,                    "blk.%d.attn_value_residual" },
+     { LLM_TENSOR_ATTN_Q_NORM,                            "blk.%d.attn_q_norm" },
+     { LLM_TENSOR_ATTN_K_NORM,                            "blk.%d.attn_k_norm" },
+     { LLM_TENSOR_ATTN_GATE,                              "blk.%d.attn_gate" },
+@@ -1212,6 +1214,7 @@
+     {LLM_TENSOR_FFN_NORM_ADA_UP,            {LLM_TENSOR_LAYER_REPEATING, GGML_OP_MUL_MAT}},
+     {LLM_TENSOR_FFN_POST_NORM,              {LLM_TENSOR_LAYER_REPEATING, GGML_OP_MUL}},
+     {LLM_TENSOR_FFN_NORM_EXPS,              {LLM_TENSOR_LAYER_REPEATING, GGML_OP_MUL}},
++    {LLM_TENSOR_ATTN_VALUE_RESIDUAL,        {LLM_TENSOR_LAYER_REPEATING, GGML_OP_MUL}},
+     {LLM_TENSOR_ATTN_Q_NORM,                {LLM_TENSOR_LAYER_REPEATING, GGML_OP_MUL}},
+     {LLM_TENSOR_ATTN_K_NORM,                {LLM_TENSOR_LAYER_REPEATING, GGML_OP_MUL}},
+     {LLM_TENSOR_LAYER_OUT_NORM,             {LLM_TENSOR_LAYER_REPEATING, GGML_OP_MUL}},
+diff --git a/node_modules/cui-llama.rn/vendor/llama.cpp/src/llama-arch.h b/node_modules/cui-llama.rn/vendor/llama.cpp/src/llama-arch.h
+--- a/node_modules/cui-llama.rn/vendor/llama.cpp/src/llama-arch.h
++++ b/node_modules/cui-llama.rn/vendor/llama.cpp/src/llama-arch.h
+@@ -39,6 +39,7 @@
+     LLM_ARCH_QWEN2MOE,
+     LLM_ARCH_QWEN2VL,
+     LLM_ARCH_SENSENOVA_U1,
++    LLM_ARCH_SLAYER,
+     LLM_ARCH_QWEN3,
+     LLM_ARCH_QWEN3MOE,
+     LLM_ARCH_FLINT,
+@@ -678,6 +679,7 @@
+     LLM_TENSOR_FFN_POST_EXP_NORM,
+     LLM_TENSOR_FFN_RESID_ALPHA,
+     LLM_TENSOR_FFN_RESID_BETA,
++    LLM_TENSOR_ATTN_VALUE_RESIDUAL,
+     LLM_TENSOR_ATTN_Q_NORM,
+     LLM_TENSOR_ATTN_K_NORM,
+     LLM_TENSOR_LAYER_OUT_NORM,
+diff --git a/node_modules/cui-llama.rn/vendor/llama.cpp/src/llama-model.cpp b/node_modules/cui-llama.rn/vendor/llama.cpp/src/llama-model.cpp
+--- a/node_modules/cui-llama.rn/vendor/llama.cpp/src/llama-model.cpp
++++ b/node_modules/cui-llama.rn/vendor/llama.cpp/src/llama-model.cpp
+@@ -113,6 +113,7 @@
+             return new llama_model_qwen2moe(params);
+         case LLM_ARCH_SENSENOVA_U1:
+             return new llama_model_sensenova_u1(params);
++        case LLM_ARCH_SLAYER:
+         case LLM_ARCH_QWEN3:
+             return new llama_model_qwen3(params);
+         case LLM_ARCH_FLINT:
+@@ -3815,6 +3816,7 @@
+             return LLAMA_ROPE_TYPE_NONE;
+ 
+         // use what we call a normal RoPE, operating on pairs of consecutive head values
++        case LLM_ARCH_SLAYER:
+         case LLM_ARCH_LLAMA:
+         case LLM_ARCH_LLADA:
+         case LLM_ARCH_LLAMA4:
+diff --git a/node_modules/cui-llama.rn/vendor/llama.cpp/src/llama-model.h b/node_modules/cui-llama.rn/vendor/llama.cpp/src/llama-model.h
+--- a/node_modules/cui-llama.rn/vendor/llama.cpp/src/llama-model.h
++++ b/node_modules/cui-llama.rn/vendor/llama.cpp/src/llama-model.h
+@@ -282,6 +282,7 @@
+     struct ggml_tensor * attn_norm_b     = nullptr;
+     struct ggml_tensor * attn_norm_2     = nullptr;
+     struct ggml_tensor * attn_norm_2_b   = nullptr;
++    struct ggml_tensor * attn_value_residual = nullptr;
+     struct ggml_tensor * attn_q_norm     = nullptr;
+     struct ggml_tensor * attn_q_norm_b   = nullptr;
+     struct ggml_tensor * attn_k_norm     = nullptr;
+diff --git a/node_modules/cui-llama.rn/vendor/llama.cpp/src/models/qwen3.cpp b/node_modules/cui-llama.rn/vendor/llama.cpp/src/models/qwen3.cpp
+--- a/node_modules/cui-llama.rn/vendor/llama.cpp/src/models/qwen3.cpp
++++ b/node_modules/cui-llama.rn/vendor/llama.cpp/src/models/qwen3.cpp
+@@ -34,6 +34,10 @@
+ 
+     for (int i = 0; i < n_layer; ++i) {
+         auto & layer = layers[i];
++
++        if (arch == LLM_ARCH_SLAYER && i > 0) {
++            layer.attn_value_residual = create_tensor(tn(LLM_TENSOR_ATTN_VALUE_RESIDUAL, "weight", i), {1}, 0);
++        }
+ 
+         layer.attn_norm = create_tensor(tn(LLM_TENSOR_ATTN_NORM, "weight", i), {n_embd}, 0);
+ 
+@@ -82,6 +86,7 @@
+ 
+     ggml_tensor * inp_out_ids = build_inp_out_ids();
+ 
++    ggml_tensor * first_value = nullptr;
+     for (int il = 0; il < n_layer; ++il) {
+         res->t_layer_inp[il] = inpL;
+ 
+@@ -98,6 +103,12 @@
+             // compute Q and K and RoPE them
+             auto [Qcur, Kcur, Vcur] = build_qkv(model.layers[il], cur,
+                     n_embd_head, n_head, n_head_kv, il);
++
++            if (il == 0) {
++                first_value = Vcur;
++            } else if (model.layers[il].attn_value_residual) {
++                Vcur = ggml_add(ctx0, Vcur, ggml_mul(ctx0, first_value, model.layers[il].attn_value_residual));
++            }
+ 
+             Qcur = build_norm(Qcur, model.layers[il].attn_q_norm, NULL, LLM_NORM_RMS, il);
+             cb(Qcur, "Qcur_normed", il);
